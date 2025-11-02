@@ -1,0 +1,213 @@
+# OpenShift Deployment Manifest for Voice-to-Text Application
+# Compatible with OpenShift Container Platform 4.x
+#
+# Usage:
+#   oc apply -f openshift-deployment.yaml
+#
+# Before applying, update the ConfigMap with your vLLM server details
+
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: voice-to-text-config
+  labels:
+    app: voice-to-text
+    app.kubernetes.io/name: voice-to-text
+    app.kubernetes.io/component: config
+data:
+  # vLLM Server Configuration
+  # Update these values to match your vLLM deployment
+  MODEL_URL: "http://vllm-service:8000/v1"
+  MODEL_NAME: "RedHatAI/whisper-large-v3-turbo-quantized.w4a16"
+  API_KEY: "EMPTY"
+  SERVER_PORT: "7860"
+  SERVER_HOST: "0.0.0.0"
+
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: voice-to-text-secret
+  labels:
+    app: voice-to-text
+    app.kubernetes.io/name: voice-to-text
+    app.kubernetes.io/component: secret
+type: Opaque
+stringData:
+  # If your vLLM server requires authentication, set the API key here
+  # Otherwise, leave as EMPTY
+  api-key: "EMPTY"
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: voice-to-text
+  labels:
+    app: voice-to-text
+    app.kubernetes.io/name: voice-to-text
+    app.kubernetes.io/version: "1.0"
+    app.kubernetes.io/component: web
+    app.kubernetes.io/part-of: voice-to-text
+    app.kubernetes.io/managed-by: kubectl
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: voice-to-text
+      app.kubernetes.io/name: voice-to-text
+  template:
+    metadata:
+      labels:
+        app: voice-to-text
+        app.kubernetes.io/name: voice-to-text
+        app.kubernetes.io/version: "1.0"
+        app.kubernetes.io/component: web
+      annotations:
+        # Force pod restart on config changes
+        checksum/config: "{{ include (print $.Template.BasePath \"/configmap.yaml\") . | sha256sum }}"
+    spec:
+      # Security Context for the Pod
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+
+      containers:
+      - name: voice-to-text
+        # Update this image reference after building and pushing your container
+        image: image-registry.openshift-image-registry.svc:5000/your-namespace/voice-to-text:latest
+        imagePullPolicy: Always
+
+        ports:
+        - name: http
+          containerPort: 7860
+          protocol: TCP
+
+        # Environment variables from ConfigMap and Secret
+        env:
+        - name: MODEL_URL
+          valueFrom:
+            configMapKeyRef:
+              name: voice-to-text-config
+              key: MODEL_URL
+        - name: MODEL_NAME
+          valueFrom:
+            configMapKeyRef:
+              name: voice-to-text-config
+              key: MODEL_NAME
+        - name: API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: voice-to-text-secret
+              key: api-key
+        - name: SERVER_PORT
+          valueFrom:
+            configMapKeyRef:
+              name: voice-to-text-config
+              key: SERVER_PORT
+        - name: SERVER_HOST
+          valueFrom:
+            configMapKeyRef:
+              name: voice-to-text-config
+              key: SERVER_HOST
+
+        # Resource limits and requests
+        resources:
+          limits:
+            cpu: "2"
+            memory: "2Gi"
+          requests:
+            cpu: "500m"
+            memory: "512Mi"
+
+        # Liveness probe - check if application is running
+        livenessProbe:
+          httpGet:
+            path: /
+            port: http
+          initialDelaySeconds: 45
+          periodSeconds: 30
+          timeoutSeconds: 10
+          successThreshold: 1
+          failureThreshold: 3
+
+        # Readiness probe - check if application is ready to serve traffic
+        readinessProbe:
+          httpGet:
+            path: /
+            port: http
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+          successThreshold: 1
+          failureThreshold: 3
+
+        # Security Context for the Container
+        securityContext:
+          allowPrivilegeEscalation: false
+          runAsNonRoot: true
+          runAsUser: 1001
+          capabilities:
+            drop:
+            - ALL
+
+        # Volume mounts for temporary files
+        volumeMounts:
+        - name: temp-volume
+          mountPath: /app/temp
+
+      # Volumes
+      volumes:
+      - name: temp-volume
+        emptyDir: {}
+
+      # Restart policy
+      restartPolicy: Always
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: voice-to-text
+  labels:
+    app: voice-to-text
+    app.kubernetes.io/name: voice-to-text
+    app.kubernetes.io/component: web
+spec:
+  type: ClusterIP
+  ports:
+  - name: http
+    port: 7860
+    targetPort: http
+    protocol: TCP
+  selector:
+    app: voice-to-text
+    app.kubernetes.io/name: voice-to-text
+  sessionAffinity: None
+
+---
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: voice-to-text
+  labels:
+    app: voice-to-text
+    app.kubernetes.io/name: voice-to-text
+    app.kubernetes.io/component: web
+  annotations:
+    # Enable HTTP/2
+    haproxy.router.openshift.io/h1-adjust-buf-size: "true"
+spec:
+  to:
+    kind: Service
+    name: voice-to-text
+    weight: 100
+  port:
+    targetPort: http
+  # TLS configuration - edge termination
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect
+  wildcardPolicy: None

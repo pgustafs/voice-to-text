@@ -1,0 +1,63 @@
+# Git
+.git
+.gitignore
+
+# Python
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+.Python
+*.so
+*.egg
+*.egg-info
+dist
+build
+
+# Virtual Environment
+venv/
+env/
+ENV/
+.venv
+
+# Environment files
+.env
+.env.local
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Documentation
+README.md
+*.md
+
+# Testing
+tests/
+.pytest_cache/
+.coverage
+
+# Gradio cache
+gradio_cached_examples/
+flagged/
+temp/
+
+# Logs
+*.log
+logs/
+
+# Container files (don't copy into container)
+Containerfile
+Dockerfile
+.dockerignore
+openshift-deployment.yaml
+
+# CI/CD
+.github/
+.gitlab-ci.yml

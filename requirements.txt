@@ -1,0 +1,14 @@
+# Voice-to-Text Application Dependencies
+
+# Gradio - Web UI framework (pinned to requested version)
+gradio==5.49.1
+
+# OpenAI Python SDK for audio transcription API
+openai>=1.58.1
+
+# Audio processing dependencies
+numpy>=1.24.0
+soundfile>=0.12.1
+
+# Additional utilities
+python-dotenv>=1.0.0
